@@ -813,6 +813,13 @@
     return mins >= (fh * 60 + fm) && mins < (th * 60 + tm);
   }
 
+  // ─── Work window {from, to} ('HH:MM') of the day scheduleInfo points at ───
+  function scheduleWindow(schedule, info) {
+    const dayMap = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+    const c = (info && schedule && schedule[dayMap[new Date(info.date + 'T00:00:00').getDay()]]) || {};
+    return { from: c.from || '09:30', to: c.to || '18:00' };
+  }
+
   // ─── Schedule info for off-hours ───
   function getScheduleInfo(schedule, defaultTime) {
     if (!schedule) return null;
@@ -821,7 +828,8 @@
     const dayMap = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
     const tomorrow = new Date(now.getTime() + 86400000);
     const dayAfter = new Date(now.getTime() + 2 * 86400000);
-    const fmt = (d) => d.toISOString().split('T')[0];
+    // local date, not toISOString(): UTC gave yesterday's date for 00:00-03:00 Kyiv
+    const fmt = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 
     // If today is working day but before hours -> today
     const todayKey = dayMap[day];
@@ -935,11 +943,15 @@
 
     // ─── Time picker (only if off-hours and working hours enabled) ───
     if (useWH && !isWorking && scheduleInfo) {
+      const win = scheduleWindow(cfg.workSchedule, scheduleInfo);
+      const def = cfg.defaultTime || win.from;
       formChildren.push(el('input', {
         id: 'wp-schedule-time',
         class: 'wp-form-input',
         type: 'time',
-        value: cfg.defaultTime || '09:30',
+        value: def < win.from || def >= win.to ? win.from : def,
+        min: win.from,
+        max: win.to,
         step: '900',
         'data-field-id': 'schedule_time',
         'data-mapped-to': 'schedule_time',
@@ -1040,6 +1052,13 @@
     if (timeInput && timeInput.value) {
       const [hour, minute] = timeInput.value.split(':');
       const scheduleInfo = getScheduleInfo(cfg.workSchedule, cfg.defaultTime);
+      const win = scheduleWindow(cfg.workSchedule, scheduleInfo);
+      // min/max on <input type=time> is not enforced by mobile pickers
+      if (timeInput.value < win.from || timeInput.value >= win.to) {
+        timeInput.style.borderColor = '#e74c3c';
+        if (msgEl) { msgEl.textContent = 'Оберіть час з ' + win.from + ' до ' + win.to; msgEl.style.color = '#e74c3c'; }
+        return;
+      }
       if (scheduleInfo) {
         data.schedule = { date: scheduleInfo.date, hour, minute };
       }
