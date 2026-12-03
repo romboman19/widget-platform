@@ -1,4 +1,4 @@
-import { sanitize, isValidPhone, isValidEvent, isAllowedWebhookUrl, createRateLimiter, originMatchesSite } from '../lib/security.js';
+import { sanitize, isValidPhone, isValidEvent, createRateLimiter, originMatchesSite } from '../lib/security.js';
 
 const formLimiter = createRateLimiter(5, 60000);  // 5 forms per IP per minute
 
@@ -100,33 +100,7 @@ export default async function analyticsRoutes(app) {
         meta: { name: cleanName, phone: cleanPhone, message: cleanMessage },
       },
     });
-
-    // Forward to n8n webhook if configured
-    if (widgetId) {
-      const widget = await app.prisma.widget.findUnique({
-        where: { id: widgetId },
-        select: { config: true },
-      });
-      const webhookUrl = widget?.config?.webhookUrl;
-
-      if (webhookUrl && isAllowedWebhookUrl(webhookUrl)) {
-        fetch(webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(10000), // 10s timeout
-          body: JSON.stringify({
-            site: site.name,
-            domain: site.domain,
-            name: cleanName,
-            phone: cleanPhone,
-            message: cleanMessage,
-            page: cleanPage,
-            device,
-            timestamp: new Date().toISOString(),
-          }),
-        }).catch(err => app.log.error('Webhook forward failed:', err));
-      }
-    }
+    // n8n webhook is posted by the widget itself (with schedule); a server copy here caused instant duplicate calls
 
     return { ok: true };
   });
